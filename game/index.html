@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ember Grid — turn-based tactics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#1a120b;color:#fff3e0}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:#120b06}
+h1{margin:0;font-size:28px}.stats{font-family:system-ui,sans-serif;font-size:15px}
+main{display:grid;grid-template-columns:1fr 300px;gap:16px;padding:16px;max-width:1180px;margin:auto}
+canvas{width:100%;height:auto;border-radius:16px;box-shadow:0 12px 40px #0009;background:#2e4a2a;cursor:pointer}
+.panel{background:#2a1c10;border:1px solid #ffffff2a;border-radius:16px;padding:18px;font-family:system-ui,sans-serif;line-height:1.55}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:#ff8c42;color:#2a1400;font-size:17px;font-weight:800;cursor:pointer;margin:6px 0}
+button.alt{background:#3a2a18;color:#ffd9a0}.log{font-size:14px;max-height:220px;overflow:auto}
+</style></head><body>
+<header><h1>⚔️ Ember Grid</h1><div class="stats" id="stats"></div></header>
+<main><canvas id="c" width="800" height="640"></canvas>
+<div class="panel"><h2 id="turn">Your turn</h2><p>Click a blue unit, then a highlighted tile to move, or a red enemy in range to attack. Defeat all enemies before they defeat you.</p>
+<button id="end">End turn ▶</button><button class="alt" id="restart">Restart</button>
+<div class="log" id="log"></div></div></main>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=10,H=8,T=80;
+const terrain=[];for(let j=0;j<H;j++){terrain[j]=[];for(let i=0;i<W;i++)terrain[j][i]=(i*7+j*13)%11==0?'🌲':(i*3+j*5)%13==0?'⛰️':'';}
+let units,turn,sel,over,round;
+function reset(){round=1;turn='player';sel=null;over=false;units=[
+ {side:'player',kind:'Knight',icon:'🛡️',i:1,j:6,hp:14,max:14,move:3,range:1,atk:5},
+ {side:'player',kind:'Archer',icon:'🏹',i:0,j:7,hp:9,max:9,move:3,range:3,atk:4},
+ {side:'player',kind:'Mage',icon:'🔮',i:2,j:7,hp:8,max:8,move:2,range:2,atk:6},
+ {side:'enemy',kind:'Brute',icon:'👹',i:8,j:1,hp:14,max:14,move:2,range:1,atk:5},
+ {side:'enemy',kind:'Stinger',icon:'🦂',i:9,j:0,hp:9,max:9,move:3,range:2,atk:4},
+ {side:'enemy',kind:'Hexer',icon:'🧙',i:7,j:0,hp:8,max:8,move:2,range:3,atk:5}];
+ units.forEach(u=>u.acted=false);log('Round 1 — your move, commander.');draw();}
+function log(m){const el=document.getElementById('log');el.innerHTML='<div>'+m+'</div>'+el.innerHTML;}
+function alive(s){return units.filter(u=>u.side==s&&u.hp>0);}
+function at(i,j){return units.find(u=>u.hp>0&&u.i==i&&u.j==j);}
+function dist(a,b){return Math.abs(a.i-b.i)+Math.abs(a.j-b.j);}
+function draw(){x.clearRect(0,0,800,640);
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){x.fillStyle=(i+j)%2?'#33522c':'#3d6034';x.fillRect(i*T,j*T,T,T);
+  x.strokeStyle='#00000033';x.strokeRect(i*T,j*T,T,T);
+  if(terrain[j][i]){x.font='30px serif';x.textAlign='center';x.fillText(terrain[j][i],i*T+T/2,j*T+52);}}
+ if(sel&&!sel.acted){x.fillStyle='#ffd16666';for(let j=0;j<H;j++)for(let i=0;i<W;i++)
+  if(Math.abs(i-sel.i)+Math.abs(j-sel.j)<=sel.move&&!at(i,j))x.fillRect(i*T+3,j*T+3,T-6,T-6);
+  x.strokeStyle='#ff5959';x.lineWidth=4;alive('enemy').forEach(e=>{if(dist(sel,e)<=sel.range)x.strokeRect(e.i*T+4,e.j*T+4,T-8,T-8);});x.lineWidth=1;}
+ units.filter(u=>u.hp>0).forEach(u=>{const cx=u.i*T+T/2,cy=u.j*T+T/2;
+  x.beginPath();x.arc(cx,cy,30,0,7);x.fillStyle=u.side=='player'?'#2a6fdb':'#c0392b';x.fill();
+  x.lineWidth=sel==u?5:2;x.strokeStyle=sel==u?'#ffd166':'#fff';x.stroke();x.lineWidth=1;
+  x.font='30px serif';x.textAlign='center';x.fillText(u.icon,cx,cy+11);
+  x.fillStyle='#000a';x.fillRect(u.i*T+8,u.j*T+T-14,T-16,8);
+  x.fillStyle=u.hp>u.max/2?'#7be495':'#ffb703';x.fillRect(u.i*T+8,u.j*T+T-14,(T-16)*u.hp/u.max,8);
+  x.fillStyle='#fff';x.font='bold 12px system-ui';x.fillText(u.kind+' '+u.hp,cx,u.j*T+16);});
+ document.getElementById('stats').textContent='Round '+round+' · You '+alive('player').length+' · Enemy '+alive('enemy').length;
+ document.getElementById('turn').textContent=over?(alive('enemy').length?'💀 Defeat':'🏆 Victory!'):(turn=='player'?'Your turn':'Enemy turn…');}
+function checkEnd(){if(!alive('enemy').length){over=true;log('🏆 Victory! The Ember Grid is yours.');}
+ if(!alive('player').length){over=true;log('💀 Defeat. Restart and try again.');}draw();}
+cv.onclick=e=>{if(over||turn!='player')return;const r=cv.getBoundingClientRect();
+ const i=Math.floor((e.clientX-r.left)/r.width*W),j=Math.floor((e.clientY-r.top)/r.height*H),u=at(i,j);
+ if(u&&u.side=='player'){sel=u;draw();return;}
+ if(!sel||sel.acted)return;
+ if(u&&u.side=='enemy'&&dist(sel,u)<=sel.range){u.hp-=sel.atk;sel.acted=true;
+  log(sel.icon+' '+sel.kind+' hits '+u.kind+' for '+sel.atk+(u.hp<=0?' — defeated!':''));sel=null;checkEnd();return;}
+ if(!u&&Math.abs(i-sel.i)+Math.abs(j-sel.j)<=sel.move){sel.i=i;sel.j=j;log(sel.icon+' '+sel.kind+' moves.');draw();}};
+document.getElementById('end').onclick=()=>{if(over||turn!='player')return;turn='enemy';sel=null;draw();
+ setTimeout(()=>{alive('enemy').forEach(en=>{const targets=alive('player').sort((a,b)=>dist(en,a)-dist(en,b));
+   if(!targets.length)return;const t=targets[0];
+   if(dist(en,t)>en.range){let best=null,bd=1e9;for(let j=0;j<H;j++)for(let i=0;i<W;i++)
+     if(Math.abs(i-en.i)+Math.abs(j-en.j)<=en.move&&!at(i,j)){const d=Math.abs(i-t.i)+Math.abs(j-t.j);if(d<bd){bd=d;best=[i,j];}}
+     if(best){en.i=best[0];en.j=best[1];}}
+   if(dist(en,t)<=en.range&&t.hp>0){t.hp-=en.atk;log(en.icon+' '+en.kind+' hits your '+t.kind+' for '+en.atk+(t.hp<=0?' — down!':''));}});
+  round++;turn='player';units.forEach(u=>u.acted=false);log('Round '+round+' — your move.');checkEnd();},600);};
+document.getElementById('restart').onclick=reset;reset();
+</script></body></html>
